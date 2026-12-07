@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Table formats, live: problem vs. fix</title>
+<meta name="claude:search" content="Interactive explainer of Apache Hudi, Delta Lake and Apache Iceberg. Each tab animates the original data-lake problem (Uber, Databricks, Netflix) with and without the fix, plus origin story, timeline and interview one-liner. Also known as open table format comparison, lakehouse formats demo.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Source+Serif+4:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f1;--surface:#fff;--ink:#12283a;--muted:#55697a;--line:#cfdad9;--cell:#dbe5e4;--bad:#d4452f;--good:#1f9d6b;--warn:#e3a008;--accent:#2f6fdd;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1a24;--surface:#162634;--ink:#e6eef2;--muted:#93a8b6;--line:#274154;--cell:#223a4c;--bad:#f06a52;--good:#3cc08c;--warn:#f2b83a;--accent:#6fa0ff}}
+:root[data-theme="dark"]{--bg:#0e1a24;--surface:#162634;--ink:#e6eef2;--muted:#93a8b6;--line:#274154;--cell:#223a4c;--bad:#f06a52;--good:#3cc08c;--warn:#f2b83a;--accent:#6fa0ff}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Source Serif 4",Georgia,serif}
+main{max-width:860px;margin:0 auto;padding:28px 18px 60px}
+h1{font:700 clamp(28px,6vw,44px)/1.1 "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 8px;letter-spacing:-.02em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:60ch}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+button{font:500 15px "Bricolage Grotesque",system-ui,sans-serif;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.panel{background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:20px}
+.who{font:500 15px "Bricolage Grotesque",system-ui,sans-serif;color:var(--muted);margin:0 0 6px}
+.pain,.fix{margin:0 0 10px}
+.pain b{color:var(--bad)}.fix b{color:var(--good)}
+.stage{margin:18px 0 6px;padding:16px;border-radius:12px;background:var(--bg)}
+.scene{font:500 15px "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;max-width:420px}
+.c{aspect-ratio:1.4;border-radius:5px;background:var(--cell);transition:background .25s,transform .25s}
+.c.upd{background:var(--warn)}.c.hot{background:var(--bad);transform:scale(.92)}
+.c.ok{background:var(--good)}.c.dim{background:var(--line);opacity:.55}
+.c.vis{background:var(--accent)}.c.bad{background:var(--bad)}
+.note{min-height:3.2em;margin:12px 0 4px}
+.metric{font:700 22px "Bricolage Grotesque",system-ui,sans-serif}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.ctl .b{border-color:var(--bad)}.ctl .a{border-color:var(--good)}
+label{font:500 15px "Bricolage Grotesque",system-ui,sans-serif;display:flex;gap:6px;align-items:center;margin-left:auto}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:18px 0 0}
+dt{font:700 15px "Bricolage Grotesque",system-ui,sans-serif;color:var(--muted)}dd{margin:0}
+.say{margin-top:16px;padding:12px 14px;border-left:4px solid var(--accent);background:var(--bg);font-weight:600}
+.twist{margin-top:22px}
+.twist h2{font:700 22px "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 6px}
+.twist p{margin:0 0 8px;max-width:64ch}
+@media (prefers-reduced-motion:reduce){.c{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Three companies, three data lake headaches</h1>
+<p class="lede">Pick a format, then run its original problem with and without the fix. Turn on Live mode to watch it loop.</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<section class="panel" id="panel" aria-live="polite"></section>
+<section class="twist">
+<h2>The plot twist</h2>
+<p>In 2024 Databricks bought Tabular, the company founded by Iceberg’s creators, for a reported $1B+. Iceberg is still an independent Apache project that no single company owns.</p>
+<p>The format war is turning into a truce: UniForm, Apache XTable and shared catalogs let engines read each other’s tables. Interoperability wins.</p>
+<p><b>Takeaway:</b> each began as one company’s internal pain, then got open-sourced.</p>
+</section>
+</main>
+<script>
+var N=40;
+function rng(a,b){var r=[];for(var i=a;i<b;i++)r.push(i);return r}
+function fill(map,list,cls){list.forEach(function(i){map[i]=cls});return map}
+var F={
+hudi:{name:"Apache Hudi",who:"Born at Uber, 2016 (codename Hoodie)",
+pain:"Trip data changed all the time, and rewriting whole Hadoop partitions for each update was slow and costly.",
+fix:"Upserts and incremental pulls on the data lake.",
+journey:"Open-sourced 2017, Apache Incubator 2019, Top-Level Project 2020.",
+today:"Hudi 1.2 adds vectors, blobs and multimodal data for AI; hudi-rs writes natively from Rust and Python. Creator Vinoth Chandar leads Onehouse.",
+say:"Hudi solved update-heavy data: upsert records in place instead of rewriting partitions, and let downstream jobs pull only what changed.",
+scene:"Each row is a partition. 3 trips changed today.",
+before:{label:"Without Hudi: rewrite partitions",frames:function(){var u=[3,12,29];return[
+{m:fill({},u,"upd"),n:"3 trips were updated, in 3 different partitions.",x:"3 changed records"},
+{m:fill(fill({},u,"upd"),rng(0,8).concat(rng(8,16),rng(24,32)),"hot"),n:"Plain Hadoop rewrites every partition that holds a change.",x:"24 files rewritten"}]}},
+after:{label:"With Hudi: upsert",frames:function(){var u=[3,12,29];return[
+{m:fill({},u,"upd"),n:"Same 3 updated trips.",x:"3 changed records"},
+{m:fill({},u,"ok"),n:"Upsert goes straight to the affected file groups. Incremental pulls hand only these 3 to downstream jobs.",x:"3 files touched"}]}}},
+delta:{name:"Delta Lake",who:"Born at Databricks, 2017",
+pain:"Spark users needed ACID transactions and reliability on cheap cloud storage.",
+fix:"A transaction log on top of Parquet.",
+journey:"Open-sourced 2019, moved to the Linux Foundation the same year.",
+today:"Delta 4.x moves Delta from the file system to the catalog, with catalog-managed tables and Unity Catalog APIs. UniForm lets other engines read Delta as Iceberg.",
+say:"Delta put a transaction log over Parquet files, so a write either commits fully or not at all.",
+scene:"A job writes 12 files. A reader queries mid-write. Then the job fails at file 10.",
+before:{label:"Without Delta: bare files",frames:function(){return[
+{m:fill({},rng(0,3),"vis"),n:"Files land in storage and are visible to readers immediately.",x:"Reader sees 3 files"},
+{m:fill({},rng(0,9),"vis"),n:"Readers see a table that is still being written.",x:"Reader sees 9 files"},
+{m:fill(fill({},rng(0,9),"vis"),rng(9,12),"bad"),n:"The job crashes. The table is stuck half-written, with no clean rollback.",x:"9 of 12: corrupt table"}]}},
+after:{label:"With Delta: transaction log",frames:function(){return[
+{m:fill({},rng(0,3),"dim"),n:"Files are staged but not in the log, so readers ignore them.",x:"Reader sees 0 files"},
+{m:fill({},rng(0,12),"dim"),n:"Still invisible. If the job crashed here, nothing would change for readers.",x:"Reader sees 0 files"},
+{m:fill({},rng(0,12),"ok"),n:"One log entry commits all 12 files atomically.",x:"Reader sees 12 files, never 9"}]}}},
+iceberg:{name:"Apache Iceberg",who:"Born at Netflix, 2017",
+pain:"Hive tables at Netflix scale meant slow file listings, unsafe concurrent writes and painful schema changes.",
+fix:"An engine-agnostic table spec with snapshots, hidden partitioning and schema evolution.",
+journey:"Open-sourced 2018, Apache Top-Level Project 2020.",
+today:"Iceberg 1.11 shipped; v3 (deletion vectors, variant, row lineage) is rolling out across vendors. The proposed v4 spec targets commits every second or faster, plus vector types for AI. Iceberg Summit 2026 drew 600+ people.",
+say:"Iceberg tracks files in metadata instead of directory listings, so engines skip what they don’t need and schemas can evolve safely.",
+scene:"Query: trips from one day, across 40 files.",
+before:{label:"Without Iceberg: Hive listing",frames:function(){return[
+{m:fill({},rng(0,40),"hot"),n:"Hive lists directories and opens files to find the right ones. At Netflix scale that is slow.",x:"40 files listed and opened"}]}},
+after:{label:"With Iceberg: metadata pruning",frames:function(){return[
+{m:fill({},rng(0,40),"dim"),n:"The snapshot’s manifests already record what each file holds.",x:"0 files opened so far"},
+{m:fill(fill({},rng(0,40),"dim"),[17,18],"ok"),n:"Only the files matching the day are read. The rest are skipped.",x:"2 of 40 files opened"}]}}}
+};
+var keys=Object.keys(F),cur="hudi",timer=null,live=false,runId=0,liveSide="before";
+var tabs=document.getElementById("tabs"),panel=document.getElementById("panel");
+var reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
+function esc(s){return s}
+function build(){
+ tabs.innerHTML="";
+ keys.forEach(function(k){var b=document.createElement("button");b.className="tab";b.setAttribute("role","tab");
+  b.setAttribute("aria-selected",k===cur);b.textContent=F[k].name;
+  b.onclick=function(){cur=k;stop();build()};tabs.appendChild(b)});
+ var f=F[cur],cells="";for(var i=0;i<N;i++)cells+='<div class="c"></div>';
+ panel.innerHTML='<p class="who">'+f.who+'</p><p class="pain"><b>Problem.</b> '+f.pain+'</p><p class="fix"><b>Fix.</b> '+f.fix+'</p>'+
+ '<div class="stage"><p class="scene">'+f.scene+'</p><div class="grid" id="grid">'+cells+'</div>'+
+ '<p class="note" id="note">Press a button to run it.</p><div class="metric" id="metric">&nbsp;</div>'+
+ '<div class="ctl"><button class="b" id="rb">'+f.before.label+'</button><button class="a" id="ra">'+f.after.label+'</button>'+
+ '<label><input type="checkbox" id="lv"'+(live?" checked":"")+'> Live mode</label></div></div>'+
+ '<dl><dt>Journey</dt><dd>'+f.journey+'</dd><dt>Today</dt><dd>'+f.today+'</dd></dl>'+
+ '<div class="say">'+f.say+'</div>';
+ document.getElementById("rb").onclick=function(){stopLive();run("before")};
+ document.getElementById("ra").onclick=function(){stopLive();run("after")};
+ document.getElementById("lv").onchange=function(e){live=e.target.checked;if(live){liveSide="before";run("before")}else stop()};
+ if(live)run("before");
+}
+function stopLive(){live=false;var l=document.getElementById("lv");if(l)l.checked=false}
+function stop(){runId++;clearTimeout(timer)}
+function run(side){
+ stop();var id=runId,frames=F[cur][side].frames(),i=0,d=reduce?200:1300;
+ var cs=document.querySelectorAll(".c");
+ cs.forEach(function(c){c.className="c"});
+ (function step(){
+  if(id!==runId)return;
+  if(i<frames.length){var fr=frames[i++];
+   cs.forEach(function(c,j){c.className="c"+(fr.m[j]?" "+fr.m[j]:"")});
+   document.getElementById("note").textContent=fr.n;
+   document.getElementById("metric").textContent=fr.x;
+   timer=setTimeout(step,d)}
+  else if(live){timer=setTimeout(function(){if(id!==runId)return;liveSide=liveSide==="before"?"after":"before";run(liveSide)},d*1.5)}
+ })();
+}
+build();
+</script>
+</body>
+</html>
